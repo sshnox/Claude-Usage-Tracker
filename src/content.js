@@ -24,15 +24,15 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 780px;
-  margin: 10px auto 14px;
-  padding: 12px 14px;
+  margin: 6px auto 8px;
+  padding: 8px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 10px;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
   font-size: 12px;
   color: var(--text);
-  line-height: 1.4;
+  line-height: 1.35;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -71,7 +71,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .titleblock { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .title { font-weight: 500; font-size: 12px; color: var(--text); margin: 0; }
@@ -109,26 +109,53 @@
 .btn.refresh.spinning svg { animation: cut-spin 600ms ease; }
 @keyframes cut-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-.bars { display: flex; flex-direction: column; gap: 10px; }
-.row { display: block; }
+/* v2.1 — ultra-compact: label · pct · reset on one line, thin bar beneath */
+.bars {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+}
+.row {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .row-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 5px;
-  gap: 8px;
+  gap: 6px;
+  white-space: nowrap;
+  min-width: 0;
 }
-.label { font-weight: 500; color: var(--text); font-size: 12px; }
+.label {
+  font-weight: 500;
+  color: var(--muted-2);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.pct {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
 .meta {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
-  white-space: nowrap;
+  flex-shrink: 0;
 }
-.pct { color: var(--text); font-weight: 500; }
+.meta:empty { display: none; }
+.meta .sep { color: var(--muted); }
 .track {
   width: 100%;
-  height: 6px;
+  height: 4px;
   background: var(--track);
   border-radius: 999px;
   overflow: hidden;
@@ -149,11 +176,16 @@
 .row[data-level="warn"] .pct    { color: var(--amber); }
 .row[data-level="danger"] .pct  { color: var(--red); }
 
+@media (max-width: 560px) {
+  .bars { flex-wrap: wrap; gap: 10px 16px; }
+  .row { flex: 1 1 calc(50% - 8px); }
+}
+
 .status {
-  margin-top: 10px;
-  font-size: 11px;
+  margin-top: 8px;
+  font-size: 10px;
   color: var(--muted);
-  min-height: 14px;
+  min-height: 12px;
 }
 .status[data-kind="error"] { color: var(--red); }
 `;
@@ -175,15 +207,15 @@
     const t = new Date(iso).getTime();
     if (!t || isNaN(t)) return '';
     const diffMs = t - Date.now();
-    if (diffMs <= 0) return 'resetting soon';
+    if (diffMs <= 0) return 'resetting';
     const mins = Math.round(diffMs / 60000);
-    if (mins < 60) return `resets in ${mins}m`;
+    if (mins < 60) return `${mins}m left`;
     const hrs = Math.floor(mins / 60);
     const rm = mins % 60;
-    if (hrs < 24) return rm ? `resets in ${hrs}h ${rm}m` : `resets in ${hrs}h`;
+    if (hrs < 24) return rm ? `${hrs}h ${rm}m left` : `${hrs}h left`;
     const days = Math.floor(hrs / 24);
     const rh = hrs % 24;
-    return rh ? `resets in ${days}d ${rh}h` : `resets in ${days}d`;
+    return rh ? `${days}d ${rh}h left` : `${days}d left`;
   }
 
   function levelForPct(pct) {
@@ -251,22 +283,25 @@
       <div class="bars">
         <div class="row" data-key="fiveHour">
           <div class="row-head">
-            <span class="label">5-hour session</span>
-            <span class="meta"><span class="pct">—</span><span class="sep"> · </span><span class="reset"></span></span>
+            <span class="label">5-hour</span>
+            <span class="pct">—</span>
+            <span class="meta"><span class="sep"></span><span class="reset"></span></span>
           </div>
           <div class="track"><div class="fill"></div></div>
         </div>
         <div class="row" data-key="sevenDay">
           <div class="row-head">
             <span class="label">Weekly</span>
-            <span class="meta"><span class="pct">—</span><span class="sep"> · </span><span class="reset"></span></span>
+            <span class="pct">—</span>
+            <span class="meta"><span class="sep"></span><span class="reset"></span></span>
           </div>
           <div class="track"><div class="fill"></div></div>
         </div>
         <div class="row" data-key="sevenDayOpus">
           <div class="row-head">
             <span class="label">Weekly · Opus</span>
-            <span class="meta"><span class="pct">—</span><span class="sep"> · </span><span class="reset"></span></span>
+            <span class="pct">—</span>
+            <span class="meta"><span class="sep"></span><span class="reset"></span></span>
           </div>
           <div class="track"><div class="fill"></div></div>
         </div>
@@ -323,7 +358,7 @@
       row.setAttribute('data-level', 'unknown');
       pctEl.textContent = '—';
       resetEl.textContent = '';
-      sep.style.display = 'none';
+      if (sep) sep.textContent = '';
       return;
     }
     const display = pct < 1 && pct > 0 ? '<1' : Math.round(pct);
@@ -332,7 +367,7 @@
     pctEl.textContent = display + '%';
     const resetText = fmtReset(info.resetAt);
     resetEl.textContent = resetText;
-    sep.style.display = resetText ? '' : 'none';
+    if (sep) sep.textContent = resetText ? ' · ' : '';
   }
 
   function setStatus(shadow, msg, kind = 'info') {

@@ -13,15 +13,15 @@ function fmtReset(iso) {
   const t = new Date(iso).getTime();
   if (!t || isNaN(t)) return '';
   const diffMs = t - Date.now();
-  if (diffMs <= 0) return 'resetting soon';
+  if (diffMs <= 0) return 'resetting';
   const mins = Math.round(diffMs / 60000);
-  if (mins < 60) return `resets in ${mins}m`;
+  if (mins < 60) return `${mins}m left`;
   const hrs = Math.floor(mins / 60);
   const rm = mins % 60;
-  if (hrs < 24) return rm ? `resets in ${hrs}h ${rm}m` : `resets in ${hrs}h`;
+  if (hrs < 24) return rm ? `${hrs}h ${rm}m left` : `${hrs}h left`;
   const days = Math.floor(hrs / 24);
   const rh = hrs % 24;
-  return rh ? `resets in ${days}d ${rh}h` : `resets in ${days}d`;
+  return rh ? `${days}d ${rh}h left` : `${days}d left`;
 }
 
 function levelForPct(pct) {
@@ -46,7 +46,7 @@ function updateRow(key, info) {
     row.setAttribute('data-level', 'unknown');
     pctEl.textContent = '—';
     resetEl.textContent = '';
-    sep.style.display = 'none';
+    if (sep) sep.textContent = '';
     return;
   }
   const display = pct < 1 && pct > 0 ? '<1' : Math.round(pct);
@@ -55,7 +55,7 @@ function updateRow(key, info) {
   pctEl.textContent = display + '%';
   const resetText = fmtReset(info.resetAt);
   resetEl.textContent = resetText;
-  sep.style.display = resetText ? '' : 'none';
+  if (sep) sep.textContent = resetText ? ' · ' : '';
 }
 
 function setStatus(msg, kind = 'info') {
