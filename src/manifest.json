@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Claude Usage Tracker",
   "version": "3.0.0",
-  "version_name": "3.0.0-alpha.1",
+  "version_name": "3.0.0-beta.1",
   "description": "Inline usage bars for Claude.ai - shows 5-hour, weekly, and weekly Opus limits below the composer.",
   "permissions": ["storage"],
   "host_permissions": [

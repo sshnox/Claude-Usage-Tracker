@@ -6,10 +6,11 @@ const source = name => fs.readFileSync('src/' + name + '.js', 'utf8');
 const orgs = [{ uuid: 'a', name: 'Personal' }, { uuid: 'b', name: 'Team' }];
 const usage = { five_hour: { utilization: 0 }, seven_day: { utilization_pct: '42' } };
 
-function worker(responses, state = {}) {
+function worker(responses, state = {}, action) {
   const calls = [];
   let listener;
   const chrome = {
+    action,
     runtime: { id: 'test', onMessage: { addListener(fn) { listener = fn; } } },
     storage: { local: {
       async get(keys) {
@@ -132,7 +133,7 @@ test('popup shows real zero, honors thresholds and clears stale data on logout',
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
-      style: {},
+      style: {}, replaceChildren() {},
       addEventListener(name, fn) { this[name] = fn; },
       setAttribute(name, value) { this[name] = value; },
       querySelector(selector) { return element(id + selector); },
@@ -283,4 +284,72 @@ test('compact time and color updates do not need a usage request', () => {
   now += 5000;
   tracker.tick(root);
   assert.equal(nodes['.reset'].textContent, 'resetting');
+});
+
+test('history is opt-in, bounded by workspace and removable', async () => {
+  const { send, state } = worker([orgs, usage, orgs, usage]);
+  await send();
+  assert.equal(state.history, undefined);
+  await send('SET_SETTINGS', { patch: { historyDays: 7 } });
+  await send('GET_USAGE', { forceRefresh: true });
+  assert.equal(state.history.points.length, 1);
+  assert.equal((await send('GET_HISTORY', { orgId: 'b' })).points.length, 0);
+  assert.equal((await send('GET_HISTORY', { orgId: 'a' })).points.length, 1);
+  await send('CLEAR_HISTORY');
+  assert.equal(state.history, undefined);
+  assert.equal(state.lastUsage.orgId, 'a');
+});
+
+test('Free plan stores real chat observations only and turning off deletes them', async () => {
+  const { send, state } = worker([orgs, empty], { settings: { historyDays: 1 } });
+  await send();
+  assert.equal(state.history, undefined);
+  await send('CHAT_LIMITS', { orgId: 'a', readings: { '5h': { fraction: 0.5 } } });
+  assert.equal(state.history.points[0].fiveHour.pct, 50);
+  await send('SET_SETTINGS', { patch: { historyDays: 0 } });
+  assert.equal(state.history, undefined);
+});
+
+test('forecast needs a current, uninterrupted window and enough elapsed time', () => {
+  const api = vm.runInNewContext(source('insights') + '\nInsights');
+  const now = Date.now();
+  const points = [40, 50, 60].map((pct, i) => ({
+    time: now - (2 - i) * 900000, fiveHour: { pct, reset: now + 7200000 }
+  }));
+  assert.match(api.outlook(points, 'fiveHour', now), /40.0 pts\/hr · Estimated limit in 1.0h/);
+  assert.equal(api.outlook(points.slice(1), 'fiveHour', now), '');
+  assert.equal(api.outlook(points, 'fiveHour', now + 1900000), '');
+  points[0].fiveHour.reset -= 3600000;
+  assert.equal(api.outlook(points, 'fiveHour', now), '');
+  assert.equal(api.pace({ sevenDay: { available: true, pct: 60, resetAt: new Date(now + 84 * 3600000).toISOString() } }, now),
+    '60% used · 50% of week elapsed');
+});
+
+test('retention drops old points and coalesces frequent refreshes', () => {
+  const api = vm.runInNewContext(source('insights') + '\nInsights');
+  const now = 1800000000000;
+  const history = { orgId: 'a', points: [{ time: now - 86400001 }, { time: now, fiveHour: {} }] };
+  const points = api.retain(history, 'a', 1, now);
+  assert.equal(points.length, 1);
+  assert.equal(api.append(points, { time: now + 100, fiveHour: {} }).length, 1);
+  assert.equal(api.retain(history, 'b', 1, now).length, 0);
+});
+
+test('badge signals warning, danger, reset and opt-out without extra requests', async () => {
+  const badges = [];
+  const colors = [];
+  const action = {
+    setBadgeText({ text }) { badges.push(text); },
+    setBadgeBackgroundColor({ color }) { colors.push(color); }
+  };
+  const reading = (pct, delta) => ({
+    five_hour: { utilization: pct, resets_at: new Date(Date.now() + delta).toISOString() }
+  });
+  const { send, calls } = worker([orgs, reading(75, 1000), orgs, reading(92, -1), orgs, reading(4, 500000)],
+    { settings: { badgeAlerts: true } }, action);
+  for (let i = 0; i < 3; i++) await send('GET_USAGE', { forceRefresh: true });
+  await send('SET_SETTINGS', { patch: { badgeAlerts: false } });
+  assert.deepEqual(badges, ['75%', '92%', 'New', '']);
+  assert.equal(new Set(colors).size, 3);
+  assert.equal(calls.length, 6);
 });

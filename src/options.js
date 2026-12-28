@@ -10,13 +10,21 @@ async function loadSettings() {
   $('showOpus').checked = !!s.showOpus;
   for (const key of ['warnColor', 'dangerColor']) {
     if (s[key]) $(key).value = s[key];
-    $(key).addEventListener('change', () => saveColors({ [key]: $(key).value }));
+    $(key).addEventListener('change', () => savePreference({ [key]: $(key).value }));
   }
   $('resetColors').addEventListener('click', () => {
     $('warnColor').value = $('warnColor').defaultValue;
     $('dangerColor').value = $('dangerColor').defaultValue;
-    saveColors({ warnColor: '', dangerColor: '' });
+    savePreference({ warnColor: '', dangerColor: '' });
   });
+  $('historyDays').value = String(s.historyDays);
+  $('badgeAlerts').checked = s.badgeAlerts;
+  $('historyDays').onchange = () => savePreference({ historyDays: Number($('historyDays').value) });
+  $('badgeAlerts').onchange = () => savePreference({ badgeAlerts: $('badgeAlerts').checked });
+  $('clearHistory').onclick = async () => {
+    const reply = await sendMessage({ type: 'CLEAR_HISTORY' });
+    $('historyStatus').textContent = reply.ok ? 'History cleared.' : 'Could not clear history.';
+  };
   const select = $('workspace');
   select.add(new Option('Automatic', ''));
   const result = await sendMessage({ type: 'LIST_ORGS' });
@@ -40,7 +48,7 @@ async function loadSettings() {
   });
 }
 
-async function saveColors(patch) {
+async function savePreference(patch) {
   const saved = await sendMessage({ type: 'SET_SETTINGS', patch });
   if (saved.ok) showSaved();
 }

@@ -78,7 +78,15 @@ The extension checks `GET /api/organizations` every five minutes while in use or
 
 When the usage endpoint returns empty limits, wait for the widget prompt and send a normal message. The widget and popup show the latest available 5-hour and weekly readings from Claude’s reply. Manual refresh cannot generate a new chat reading. Unavailable windows are hidden. If Claude omits limit information, the extension cannot estimate it.
 
-## Slim bars preview (3.0.0-alpha.1)
+## Usage insights (3.0.0-beta.1)
+
+Open the toolbar popup to compare weekly usage with time elapsed in a seven-day window. The comparison assumes a seven-day period ending at the reported reset.
+
+- **Local history** is off by default. Settings offers 24 hours, 7 days or 30 days. The extension stores the last observation per five-minute interval, including the workspace ID, timestamps, reset times and percentages. It trims expired records when recording or reading history. Switching workspaces, clearing the organization cache or disabling history removes the saved series. Clear history keeps collection enabled.
+- **Estimates** use the recent change in percentage points per hour. They require at least three readings spanning 30 minutes for session usage or two hours for weekly usage, without a reset or a drop in usage. The latest reading must be within 30 minutes. The popup only estimates a time to the limit if the current pace reaches it before reset. Changes in activity can make estimates inaccurate.
+- **Toolbar alerts** are off by default. On fresh readings the badge shows the highest visible percentage at or above your warning threshold. It turns red at the danger threshold. A green New badge marks a detected reset after a warning when no other visible limit is high. The badge reflects the latest observation and can be stale while Claude is idle. No additional polling or desktop notification permission is used.
+
+## Slim bars
 
 The compact widget shows the percentage used above each bar. Hover a countdown for its exact reset time or hover the widget background for the workspace and last reading. The chevron collapses the bars to a text summary until you expand them or reload the page. On narrow screens the bars stack. Set warning and danger colors under Settings, or choose **Use theme colors** to restore the defaults.
 
