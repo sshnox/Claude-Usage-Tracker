@@ -13,8 +13,8 @@ Thanks for thinking about contributing. A few ground rules to keep things smooth
 No build step, no npm dependencies, no framework. Clone the repo and load `src/` as an unpacked extension in Chrome.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/claude-usage-tracker.git
-cd claude-usage-tracker
+git clone https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0.git
+cd Claude-Usage-Tracker-v2.1.0
 ```
 
 Then:

@@ -4,21 +4,14 @@ All notable changes to this project will be documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project tries to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.0-beta.1] - Preview
+## [3.0.0] - 2026-12-28
 
 - Add weekly pacing, opt-in workspace history and conditional usage projections in the popup.
 - Add optional warning, danger and reset indicators on the toolbar.
-
-## [3.0.0-alpha.1] - Preview
-
 - Add compact usage bars with local countdowns, reset tooltips and a collapsible summary.
 - Hide unavailable limits, follow theme changes and support custom threshold colors.
 - Open Settings via the service worker from the chat widget.
-
-## [2.2.0] - Unreleased
-
 - Read available Free usage windows from chat limit events when the usage endpoint returns empty limits.
-
 - Share simultaneous usage requests and pause polling in hidden tabs.
 - Respect rate limits, back off after temporary failures and clear misleading readings on errors.
 - Let users pin a workspace across tabs. Keep existing display preferences and isolate cached usage by workspace.

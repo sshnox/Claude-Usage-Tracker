@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Claude Usage Tracker | Sample data</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin:0; background:#f8f7f3; color:#292824; font:18px system-ui; }
+  .dark body { background:#20201f; color:#f6f4ed }
+  main { width:min(92%,1040px); margin:130px auto }
+  h1 { font:52px Georgia,serif; margin:20px 0 50px }
+  small { text-transform:uppercase; letter-spacing:2px; font-size:13px }
+  form { border:1px solid #8886; border-radius:22px; padding:32px; height:175px; margin-bottom:14px; background:#8881 }
+  form div { opacity:.7 }
+  #demo { zoom:1.33 }
+  .narrow main { width:380px; margin:45px auto 0 }
+  .narrow form { height:130px }
+  footer { font-size:15px; opacity:.8; margin-top:32px }
+</style>
+<main>
+  <small>Claude Usage Tracker &nbsp; / &nbsp; Sample data</small>
+  <h1>See usage below the composer</h1>
+  <section id="demo">
+    <form><div contenteditable="true" role="textbox">Write a message…</div></form>
+  </section>
+  <footer>Hover a countdown for the reset time. Use the arrow to collapse the bars.</footer>
+</main>
+<script>
+  const mode = location.search.slice(1);
+  const free = mode === 'free';
+  document.documentElement.className = free ? 'light' : 'dark ' + mode;
+  const block = (pct, minutes) => ({
+    available: true, pct, resetAt: new Date(Date.now() + minutes * 60000).toISOString()
+  });
+  const fixture = {
+    orgName: 'Example', fetchedAt: Date.now(), fromChat: free,
+    fiveHour: block(42, 138), sevenDay: block(76, 4560),
+    sevenDayOpus: free ? { available: false } : block(18, 4560)
+  };
+  // The production content script consumes only these two Chrome APIs here.
+  const previewChrome = {};
+  Object.defineProperty(window.chrome, 'runtime', { get: () => previewChrome.runtime, configurable: true });
+  Object.defineProperty(window.chrome, 'storage', { get: () => previewChrome.storage, configurable: true });
+  previewChrome.storage = { onChanged: { addListener() {} } };
+  previewChrome.runtime = { sendMessage(message, callback) {
+    callback({ ok: true, settings: {}, data: fixture });
+  } };
+</script>
+<script src="../src/shared.js"></script>
+<script src="../src/content.js"></script>
+<script>
+  setTimeout(() => {
+    const shadow = document.getElementById('cut-usage-host').shadowRoot;
+    const bars = shadow.querySelector('.bars');
+    const rows = [...bars.querySelectorAll('.row:not([hidden])')];
+    if (rows.length !== (free ? 2 : 3) || rows[0].querySelector('.pct').textContent !== '42%') return;
+    if (!bars.offsetWidth || bars.scrollWidth > bars.clientWidth + 1) return;
+    const toggle = shadow.querySelector('.toggle');
+    toggle.click();
+    if (bars.offsetWidth) return;
+    toggle.click();
+    if (bars.offsetWidth) document.body.dataset.preview = 'passed';
+  }, 1000);
+</script>
+</html>

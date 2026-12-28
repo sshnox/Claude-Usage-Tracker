@@ -1,0 +1,67 @@
+name: Verify and package extension
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test
+      - run: bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-package
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+      - run: bash scripts/previews.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interface-previews
+          path: dist/previews/*.png
+          if-no-files-found: error
+
+  publish-v3:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release Claude Usage Tracker v3.0.0 (#4)')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-package
+          path: dist
+      - name: Publish the verified extension on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=claude-usage-tracker-v3.0.0.zip
+          (cd dist && sha256sum -c "$file.sha256")
+          unzip -t "dist/$file"
+          gh release create v3.0.0 "dist/$file" "dist/$file.sha256" \
+            --target "$GITHUB_SHA" --title "Claude Usage Tracker v3.0.0" \
+            --notes-file docs/release-v3.0.0.md --latest
+          gh release view v3.0.0 --json url,isDraft,isPrerelease,tagName,assets
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v3.0.0" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release download v3.0.0 --dir verify
+          cmp "dist/$file" "verify/$file"
+          cmp "dist/$file.sha256" "verify/$file.sha256"
