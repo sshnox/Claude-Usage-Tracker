@@ -194,6 +194,7 @@ function enqueue(task) {
 }
 
 function handle(msg) {
+  if (msg.type === 'OPEN_OPTIONS') return chrome.runtime.openOptionsPage();
   if (msg.type === 'CHAT_LIMITS') return enqueue(() => acceptLimits(msg));
   if (msg.type === 'GET_SETTINGS') return getSettings().then(settings => ({ settings }));
   if (msg.type === 'GET_USAGE') {

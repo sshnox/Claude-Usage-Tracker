@@ -26,7 +26,7 @@
           <input type="number" id="warnThreshold" min="0" max="100" step="1">
           <span class="unit">%</span>
         </div>
-        <span class="hint">Bars turn amber at or above this percent.</span>
+        <span class="hint">Warning color applies at or above this percent.</span>
       </label>
 
       <label class="field">
@@ -35,8 +35,17 @@
           <input type="number" id="dangerThreshold" min="0" max="100" step="1">
           <span class="unit">%</span>
         </div>
-        <span class="hint">Bars turn red at or above this percent.</span>
+        <span class="hint">Danger color applies at or above this percent.</span>
       </label>
+
+      <div class="field">
+        <span class="field-label">Bar colors</span>
+        <div class="control">
+          <label>Warning <input type="color" id="warnColor" value="#ffc163"></label>
+          <label>Danger <input type="color" id="dangerColor" value="#ff8681"></label>
+          <button class="btn-secondary" type="button" id="resetColors">Use theme colors</button>
+        </div>
+      </div>
 
       <label class="field checkbox">
         <input type="checkbox" id="showOpus">
