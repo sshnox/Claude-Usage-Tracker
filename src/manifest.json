@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude Usage Tracker",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Inline usage bars for Claude.ai - shows 5-hour, weekly, and weekly Opus limits below the composer.",
   "permissions": ["storage"],
   "host_permissions": [
@@ -13,7 +13,7 @@
   "content_scripts": [
     {
       "matches": ["https://claude.ai/*"],
-      "js": ["content.js"],
+      "js": ["shared.js", "content.js"],
       "run_at": "document_idle"
     }
   ],

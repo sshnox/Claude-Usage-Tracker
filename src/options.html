@@ -46,8 +46,13 @@
     </section>
 
     <section class="card">
-      <h2>Maintenance</h2>
-      <p class="hint">If the widget picks the wrong organization (e.g. on a team account), clear the cached org and it'll re-detect on the next refresh.</p>
+      <h2>Workspace</h2>
+      <label class="field">
+        <span class="field-label">Track usage for</span>
+        <select id="workspace" disabled></select>
+        <span class="hint" id="workspaceHint" role="status">Loading workspaces…</span>
+      </label>
+      <p class="hint">Clearing cached data keeps your selection.</p>
       <button id="clearOrgBtn" class="btn-secondary">Clear cached organization</button>
       <span id="clearStatus" class="inline-status"></span>
     </section>
@@ -55,6 +60,7 @@
     <div class="saved" id="saved">Saved</div>
   </main>
 
+  <script src="shared.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

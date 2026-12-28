@@ -7,190 +7,178 @@
 //     ... }
 // Note the fields are `utilization` (not utilization_pct) and `resets_at`.
 
-const ORG_STORAGE_KEY = 'orgInfo';
-const ORG_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
-const USAGE_CACHE_KEY = 'lastUsage';
-const USAGE_CACHE_TTL_MS = 30 * 1000; // 30s in-memory cache across renders
-const SETTINGS_KEY = 'settings';
+importScripts('shared.js');
 
-const DEFAULT_SETTINGS = {
-  refreshSeconds: 60,
-  warnThreshold: 70,
-  dangerThreshold: 90,
-  showOpus: true,
-  position: 'below-composer' // reserved for future
-};
-
-// ---------- small storage helpers -------------------------------------------
+const ORGS = 'https://claude.ai/api/organizations';
+const ORG_TTL = 5 * 60_000;
 
 async function getSettings() {
-  const { [SETTINGS_KEY]: s } = await chrome.storage.local.get(SETTINGS_KEY);
-  return { ...DEFAULT_SETTINGS, ...(s || {}) };
+  const { settings } = await chrome.storage.local.get('settings');
+  return { ...Tracker.defaults, ...settings };
 }
 
-async function setSettings(partial) {
-  const current = await getSettings();
-  const next = { ...current, ...partial };
-  await chrome.storage.local.set({ [SETTINGS_KEY]: next });
-  return next;
+function failure(code, retryAfter = 0) {
+  return Object.assign(new Error(code), { code, retryAfter });
 }
-
-async function getCachedOrg() {
-  const { [ORG_STORAGE_KEY]: e } = await chrome.storage.local.get(ORG_STORAGE_KEY);
-  if (e && e.orgId && (Date.now() - e.timestamp) < ORG_CACHE_TTL_MS) return e;
-  return null;
-}
-
-async function setCachedOrg(orgId, orgName) {
-  await chrome.storage.local.set({
-    [ORG_STORAGE_KEY]: { orgId, orgName: orgName || '', timestamp: Date.now() }
-  });
-}
-
-async function clearOrgCache() {
-  await chrome.storage.local.remove(ORG_STORAGE_KEY);
-}
-
-// ---------- API ------------------------------------------------------------
 
 async function fetchJson(url) {
-  const res = await fetch(url, {
-    method: 'GET',
-    credentials: 'include',
-    headers: { 'Accept': 'application/json' }
-  });
-  if (res.status === 401 || res.status === 403) {
-    const err = new Error('NOT_LOGGED_IN');
-    err.code = 'NOT_LOGGED_IN';
+  const signal = AbortSignal.timeout(12000);
+  try {
+    const res = await fetch(url, { credentials: 'include', signal });
+    if (res.status === 401) throw failure('NOT_LOGGED_IN');
+    if (!res.ok) {
+      const header = res.headers.get('Retry-After');
+      const delay = Number.isFinite(Number(header))
+        ? Number(header) * 1000 : Date.parse(header) - Date.now();
+      throw failure('HTTP_' + res.status, delay > 0 ? delay : 0);
+    }
+    return await res.json();
+  } catch (err) {
+    if (err instanceof SyntaxError) throw failure('INVALID_DATA');
+    if (err instanceof TypeError || signal.aborted) throw failure('NETWORK');
     throw err;
   }
-  if (!res.ok) {
-    const err = new Error(`HTTP ${res.status}`);
-    err.code = 'HTTP_' + res.status;
-    throw err;
-  }
-  return res.json();
 }
 
-async function discoverOrgId() {
-  const cached = await getCachedOrg();
-  if (cached) return cached;
+async function listOrgs() {
+  const data = await fetchJson(ORGS);
+  if (!Array.isArray(data)) throw failure('INVALID_DATA');
+  if (!data.length) throw failure('NO_ORGS');
+  return data.map(org => {
+    if (typeof org?.uuid !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(org.uuid)) {
+      throw failure('INVALID_DATA');
+    }
+    return {
+      orgId: org.uuid,
+      orgName: typeof org.name === 'string' ? org.name : '',
+      chat: Array.isArray(org.capabilities) && org.capabilities.includes('chat')
+    };
+  });
+}
 
-  const orgs = await fetchJson('https://claude.ai/api/organizations');
-  if (!Array.isArray(orgs) || orgs.length === 0) {
-    const err = new Error('NO_ORGS');
-    err.code = 'NO_ORGS';
-    throw err;
-  }
-
-  // Prefer a personal chat-capable org. Some accounts have multiple orgs; we
-  // pick the one with the "chat" capability, falling back to the first.
-  const chatOrg = orgs.find(o =>
-    Array.isArray(o.capabilities) && o.capabilities.includes('chat')
-  ) || orgs[0];
-
-  await setCachedOrg(chatOrg.uuid, chatOrg.name);
-  return { orgId: chatOrg.uuid, orgName: chatOrg.name || '' };
+async function discover(pin) {
+  const orgs = await listOrgs();
+  const org = pin ? orgs.find(o => o.orgId === pin)
+    : orgs.find(o => o.chat) || orgs[0];
+  if (!org) throw failure('ORG_UNAVAILABLE');
+  return { ...org, pin, timestamp: Date.now() };
 }
 
 function normalizeBlock(block) {
-  if (!block || typeof block !== 'object') {
+  const raw = block?.utilization ?? block?.utilization_pct;
+  const pct = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+  const reset = block?.resets_at ?? block?.reset_at;
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
     return { pct: null, resetAt: null, available: false };
   }
-  // Support both `utilization` (current) and `utilization_pct` (legacy/fallback)
-  const raw = block.utilization ?? block.utilization_pct;
-  const resetAt = block.resets_at ?? block.reset_at ?? null;
-  if (raw == null || Number.isNaN(Number(raw))) {
-    return { pct: null, resetAt, available: false };
-  }
-  return { pct: Number(raw), resetAt, available: true };
+  const resetAt = typeof reset === 'string' && Number.isFinite(Date.parse(reset)) ? reset : null;
+  return { pct, resetAt, available: true };
 }
 
-async function fetchUsageOnce() {
-  const org = await discoverOrgId();
-  const url = `https://claude.ai/api/organizations/${org.orgId}/usage`;
+async function clearOrgCache() {
+  await chrome.storage.local.remove(['orgInfo', 'lastUsage']);
+}
 
+async function readUsage(force) {
+  const { workspaceId: pin, refreshSeconds } = await getSettings();
+  const { orgInfo, lastUsage } = await chrome.storage.local.get(['orgInfo', 'lastUsage']);
+  const valid = orgInfo && orgInfo.pin === pin && Date.now() - orgInfo.timestamp < ORG_TTL;
+  const ttl = Math.min(30, refreshSeconds) * 1000;
+  if (!force && valid && lastUsage?.orgId === orgInfo.orgId &&
+      Date.now() - lastUsage.fetchedAt < ttl) return lastUsage;
+
+  let org = valid && !force ? orgInfo : await discover(pin);
+  const request = () => fetchJson(ORGS + '/' + org.orgId + '/usage');
   let data;
   try {
-    data = await fetchJson(url);
+    data = await request();
   } catch (err) {
-    // If the org became stale (e.g. user left a team), bust cache and retry once
-    if (err.code && err.code.startsWith('HTTP_')) {
-      await clearOrgCache();
-      const org2 = await discoverOrgId();
-      data = await fetchJson(`https://claude.ai/api/organizations/${org2.orgId}/usage`);
-    } else {
-      throw err;
-    }
+    if (!['HTTP_403', 'HTTP_404'].includes(err.code)) throw err;
+    await clearOrgCache();
+    if (!valid || force || pin) throw err;
+    org = await discover(pin);
+    if (org.orgId === orgInfo.orgId) throw err;
+    data = await request();
   }
 
   const result = {
-    fiveHour: normalizeBlock(data.five_hour),
-    sevenDay: normalizeBlock(data.seven_day),
-    sevenDayOpus: normalizeBlock(data.seven_day_opus),
-    orgName: org.orgName || '',
-    fetchedAt: Date.now(),
-    raw: null // omit raw to keep cache small; enable for debugging if needed
+    fiveHour: normalizeBlock(data?.five_hour),
+    sevenDay: normalizeBlock(data?.seven_day),
+    sevenDayOpus: normalizeBlock(data?.seven_day_opus),
+    orgName: org.orgName,
+    orgId: org.orgId,
+    fetchedAt: Date.now()
   };
-
-  // Cache the last good result
-  await chrome.storage.local.set({
-    [USAGE_CACHE_KEY]: result
-  });
-
+  if (![result.fiveHour, result.sevenDay, result.sevenDayOpus].some(b => b.available)) {
+    throw failure('INVALID_DATA');
+  }
+  await chrome.storage.local.set({ orgInfo: org, lastUsage: result });
   return result;
 }
 
-async function getUsage({ forceRefresh = false } = {}) {
-  if (!forceRefresh) {
-    const { [USAGE_CACHE_KEY]: cached } = await chrome.storage.local.get(USAGE_CACHE_KEY);
-    if (cached && (Date.now() - cached.fetchedAt) < USAGE_CACHE_TTL_MS) {
-      return cached;
+// Persist cooldowns across MV3 service worker restarts. Never sleep inside a request.
+async function guarded(task) {
+  const { cooldown } = await chrome.storage.local.get('cooldown');
+  if (cooldown?.until > Date.now()) throw failure(cooldown.code);
+  try {
+    const result = await task();
+    if (cooldown) await chrome.storage.local.remove('cooldown');
+    return result;
+  } catch (err) {
+    if (['NOT_LOGGED_IN', 'NO_ORGS', 'ORG_UNAVAILABLE', 'HTTP_403', 'HTTP_404'].includes(err.code)) {
+      await clearOrgCache();
+    } else if (['HTTP_429', 'NETWORK', 'INVALID_DATA'].includes(err.code) || /^HTTP_5/.test(err.code)) {
+      const delay = Math.min(300000, (cooldown?.delay || 5000) * 2);
+      const until = Date.now() + Math.max(delay, err.retryAfter || 0);
+      await chrome.storage.local.set({ cooldown: { code: err.code, delay, until } });
     }
+    throw err;
   }
-  return fetchUsageOnce();
 }
 
-// ---------- messaging ------------------------------------------------------
+// Serialize settings/cache changes with reads so an old request cannot repopulate
+// a cleared workspace. Concurrent tabs share one pending usage operation.
+let tail = Promise.resolve();
+let pending;
+function enqueue(task) {
+  const next = tail.then(task);
+  tail = next.catch(() => {});
+  return next;
+}
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (!msg || typeof msg !== 'object') return;
-
+function handle(msg) {
+  if (msg.type === 'GET_SETTINGS') return getSettings().then(settings => ({ settings }));
   if (msg.type === 'GET_USAGE') {
-    getUsage({ forceRefresh: !!msg.forceRefresh })
-      .then(data => sendResponse({ ok: true, data }))
-      .catch(err => sendResponse({ ok: false, error: err.code || err.message || String(err) }));
-    return true;
+    if (!pending) {
+      const job = enqueue(() => guarded(() => readUsage(msg.forceRefresh)))
+        .then(data => ({ data }))
+        .finally(() => { if (pending === job) pending = null; });
+      pending = job;
+    }
+    return pending;
   }
-
-  if (msg.type === 'GET_SETTINGS') {
-    getSettings().then(s => sendResponse({ ok: true, settings: s }));
-    return true;
-  }
-
-  if (msg.type === 'SET_SETTINGS') {
-    setSettings(msg.patch || {}).then(s => {
-      sendResponse({ ok: true, settings: s });
-      // Tell open tabs to re-read settings
-      chrome.tabs.query({ url: 'https://claude.ai/*' }, (tabs) => {
-        for (const t of tabs) {
-          chrome.tabs.sendMessage(t.id, { type: 'SETTINGS_UPDATED', settings: s }, () => {
-            void chrome.runtime.lastError; // swallow "no receiver" errors
-          });
-        }
-      });
-    });
-    return true;
-  }
-
+  if (msg.type === 'LIST_ORGS') return enqueue(() => guarded(listOrgs)).then(orgs => ({ orgs }));
   if (msg.type === 'CLEAR_ORG_CACHE') {
-    clearOrgCache().then(() => sendResponse({ ok: true }));
-    return true;
+    pending = null;
+    return enqueue(clearOrgCache);
   }
-});
+  if (msg.type === 'SET_SETTINGS') {
+    pending = null;
+    return enqueue(async () => {
+      const current = await getSettings();
+      const settings = { ...current, ...msg.patch };
+      if (settings.workspaceId !== current.workspaceId) await clearOrgCache();
+      await chrome.storage.local.set({ settings });
+      return { settings };
+    });
+  }
+}
 
-// Initialize defaults on install
-chrome.runtime.onInstalled.addListener(async () => {
-  const s = await getSettings();
-  await setSettings(s);
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (!msg || sender.id !== chrome.runtime.id) return;
+  const task = handle(msg);
+  if (!task) return;
+  task.then(result => respond({ ok: true, ...result }),
+    err => respond({ ok: false, error: err.code || 'UNEXPECTED' }));
+  return true;
 });

@@ -191,39 +191,8 @@
 `;
 
   let refreshTimer = null;
-  let mountRetryTimer = null;
-  let mountRetryDeadline = 0;
-  let settings = {
-    refreshSeconds: 60,
-    warnThreshold: 70,
-    dangerThreshold: 90,
-    showOpus: true
-  };
-
-  // ───────── helpers ──────────────────────────────────────────────────────
-
-  function fmtReset(iso) {
-    if (!iso) return '';
-    const t = new Date(iso).getTime();
-    if (!t || isNaN(t)) return '';
-    const diffMs = t - Date.now();
-    if (diffMs <= 0) return 'resetting';
-    const mins = Math.round(diffMs / 60000);
-    if (mins < 60) return `${mins}m left`;
-    const hrs = Math.floor(mins / 60);
-    const rm = mins % 60;
-    if (hrs < 24) return rm ? `${hrs}h ${rm}m left` : `${hrs}h left`;
-    const days = Math.floor(hrs / 24);
-    const rh = hrs % 24;
-    return rh ? `${days}d ${rh}h left` : `${days}d left`;
-  }
-
-  function levelForPct(pct) {
-    if (pct == null) return 'unknown';
-    if (pct >= settings.dangerThreshold) return 'danger';
-    if (pct >= settings.warnThreshold) return 'warn';
-    return 'ok';
-  }
+  const { sendMessage, errorMessage, updateRow } = Tracker;
+  let settings = { ...Tracker.defaults };
 
   function isDarkTheme() {
     const html = document.documentElement;
@@ -343,33 +312,6 @@
     else widget.classList.remove('theme-dark');
   }
 
-  function updateRow(shadow, key, info) {
-    const row = shadow.querySelector(`.row[data-key="${key}"]`);
-    if (!row) return;
-
-    const pct = info && info.available ? Math.max(0, Math.min(100, info.pct)) : null;
-    const fill = row.querySelector('.fill');
-    const pctEl = row.querySelector('.pct');
-    const resetEl = row.querySelector('.reset');
-    const sep = row.querySelector('.sep');
-
-    if (pct == null) {
-      fill.style.width = '0%';
-      row.setAttribute('data-level', 'unknown');
-      pctEl.textContent = '—';
-      resetEl.textContent = '';
-      if (sep) sep.textContent = '';
-      return;
-    }
-    const display = pct < 1 && pct > 0 ? '<1' : Math.round(pct);
-    fill.style.width = (pct < 1 ? 2 : pct) + '%';
-    row.setAttribute('data-level', levelForPct(pct));
-    pctEl.textContent = display + '%';
-    const resetText = fmtReset(info.resetAt);
-    resetEl.textContent = resetText;
-    if (sep) sep.textContent = resetText ? ' · ' : '';
-  }
-
   function setStatus(shadow, msg, kind = 'info') {
     const el = shadow.querySelector('.status');
     el.textContent = msg || '';
@@ -377,9 +319,9 @@
   }
 
   function renderUsage(shadow, data) {
-    updateRow(shadow, 'fiveHour', data.fiveHour);
-    updateRow(shadow, 'sevenDay', data.sevenDay);
-    updateRow(shadow, 'sevenDayOpus', data.sevenDayOpus);
+    updateRow(shadow, 'fiveHour', data.fiveHour, settings);
+    updateRow(shadow, 'sevenDay', data.sevenDay, settings);
+    updateRow(shadow, 'sevenDayOpus', data.sevenDayOpus, settings);
 
     const opusRow = shadow.querySelector('.row[data-key="sevenDayOpus"]');
     if (opusRow) opusRow.style.display = settings.showOpus ? '' : 'none';
@@ -390,6 +332,7 @@
       orgEl.title = data.orgName;
       orgEl.style.display = '';
     } else {
+      orgEl.textContent = orgEl.title = '';
       orgEl.style.display = 'none';
     }
 
@@ -399,41 +342,16 @@
     setStatus(shadow, `Updated ${hh}:${mm}`, 'info');
   }
 
-  function errorMessage(code) {
-    switch (code) {
-      case 'NOT_LOGGED_IN': return 'Not logged in to Claude.ai. Sign in and refresh.';
-      case 'NO_ORGS': return 'No organization found on this account.';
-      default:
-        if (code && code.startsWith('HTTP_')) return `Claude API returned ${code.slice(5)}. Try again shortly.`;
-        return code || 'Failed to fetch usage.';
-    }
-  }
-
-  // ───────── data ─────────────────────────────────────────────────────────
-
-  function sendMessage(msg) {
-    return new Promise((resolve) => {
-      try {
-        chrome.runtime.sendMessage(msg, (resp) => {
-          if (chrome.runtime.lastError) {
-            resolve({ ok: false, error: chrome.runtime.lastError.message });
-            return;
-          }
-          resolve(resp || { ok: false, error: 'No response' });
-        });
-      } catch (e) {
-        resolve({ ok: false, error: String(e && e.message || e) });
-      }
-    });
-  }
-
   async function refreshNow(force = false) {
     const shadow = $shadow();
     if (!shadow) return;
     setStatus(shadow, force ? 'Refreshing…' : 'Loading…', 'info');
     const resp = await sendMessage({ type: 'GET_USAGE', forceRefresh: force });
     if (resp.ok) renderUsage(shadow, resp.data);
-    else setStatus(shadow, errorMessage(resp.error), 'error');
+    else {
+      renderUsage(shadow, { fetchedAt: 0 });
+      setStatus(shadow, errorMessage(resp.error), 'error');
+    }
   }
 
   async function loadSettings() {
@@ -449,6 +367,7 @@
 
   function restartRefreshTimer() {
     if (refreshTimer) clearInterval(refreshTimer);
+    if (document.hidden || !$shadow()) return;
     const secs = Math.max(10, Number(settings.refreshSeconds) || 60);
     refreshTimer = setInterval(() => refreshNow(false), secs * 1000);
   }
@@ -464,58 +383,43 @@
     const { host } = buildShadowRoot();
     wrapper.parentElement.insertBefore(host, wrapper.nextSibling);
 
-    refreshNow(false);
+    if (!document.hidden) refreshNow(false);
     restartRefreshTimer();
     return true;
   }
 
+  // Streaming responses generate many mutations. Only search for a composer
+  // while the host is missing, at most once per 200 ms.
+  let mountTimer;
   function ensureMounted() {
-    const existing = document.getElementById(HOST_ID);
-    if (existing && document.body.contains(existing)) return;
-
-    if (mountWidget()) {
-      if (mountRetryTimer) { clearInterval(mountRetryTimer); mountRetryTimer = null; }
-    } else if (Date.now() > mountRetryDeadline && mountRetryTimer) {
-      clearInterval(mountRetryTimer); mountRetryTimer = null;
-    }
+    if (document.hidden || document.getElementById(HOST_ID) || mountTimer) return;
+    mountTimer = setTimeout(() => {
+      mountTimer = null;
+      if (!document.hidden && !mountWidget()) clearInterval(refreshTimer);
+    }, 200);
   }
 
-  const observer = new MutationObserver(() => ensureMounted());
+  const observer = new MutationObserver(ensureMounted);
   observer.observe(document.documentElement, { childList: true, subtree: true });
-
-  // Watch for theme changes on <html>
   const themeObserver = new MutationObserver(syncTheme);
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-mode'] });
+  themeObserver.observe(document.documentElement, {
+    attributes: true, attributeFilter: ['class', 'data-theme', 'data-mode']
+  });
 
-  mountRetryDeadline = Date.now() + 60_000;
-  mountRetryTimer = setInterval(ensureMounted, 800);
-
-  let lastUrl = location.href;
-  setInterval(() => {
-    if (location.href !== lastUrl) {
-      lastUrl = location.href;
-      mountRetryDeadline = Date.now() + 30_000;
-      if (!mountRetryTimer) mountRetryTimer = setInterval(ensureMounted, 800);
-      ensureMounted();
-    }
-  }, 1000);
-
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'SETTINGS_UPDATED' && msg.settings) {
-      settings = { ...settings, ...msg.settings };
-      const shadow = $shadow();
-      if (shadow) {
-        const opusRow = shadow.querySelector('.row[data-key="sevenDayOpus"]');
-        if (opusRow) opusRow.style.display = settings.showOpus ? '' : 'none';
-      }
-      restartRefreshTimer();
-    }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.settings) return;
+    settings = { ...Tracker.defaults, ...changes.settings.newValue };
+    restartRefreshTimer();
+    if (!document.hidden) refreshNow(false);
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') refreshNow(false);
+    restartRefreshTimer();
+    if (!document.hidden) {
+      ensureMounted();
+      refreshNow(false);
+    }
   });
 
-  loadSettings();
-  ensureMounted();
+  loadSettings().then(ensureMounted);
 })();
