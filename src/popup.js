@@ -14,8 +14,10 @@ function renderUsage(data) {
   updateRow(document, 'sevenDay', data.sevenDay, settings);
   updateRow(document, 'sevenDayOpus', data.sevenDayOpus, settings);
 
-  const opusRow = document.querySelector('.row[data-key="sevenDayOpus"]');
-  if (opusRow) opusRow.style.display = settings.showOpus && !data.fromChat ? '' : 'none';
+  for (const key of ['fiveHour', 'sevenDay', 'sevenDayOpus']) {
+    const row = document.querySelector(`.row[data-key="${key}"]`);
+    row.style.display = Tracker.showLimit(key, data, settings) ? '' : 'none';
+  }
 
   const orgEl = document.getElementById('org');
   if (data.orgName && data.orgName.trim()) {
@@ -62,4 +64,5 @@ document.getElementById('settingsBtn').addEventListener('click', () => {
 (async () => {
   await loadSettings();
   await refresh(false);
+  window.setInterval(() => Tracker.tick(document), 15000);
 })();

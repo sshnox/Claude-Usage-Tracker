@@ -14,7 +14,7 @@ A Chrome extension that puts your Claude.ai usage limits right below the chat co
   <img src="docs/screenshots/widget-dark.png" alt="Widget preview (dark)" width="100%">
 </p>
 
-Three bars, three things you actually want to know:
+Up to three bars appear, depending on your available limits.
 
 - **5-hour session** - how much of your current rolling window you've burned
 - **Weekly** - overall weekly cap across all models
@@ -76,7 +76,11 @@ The extension checks `GET /api/organizations` every five minutes while in use or
 
 ### Free accounts
 
-When the usage endpoint returns empty limits, wait for the widget prompt and send a normal message. The widget and popup show the latest available 5-hour and weekly readings from Claude’s reply. Manual refresh cannot generate a new chat reading. Missing windows stay blank. If Claude omits limit information, the extension cannot estimate it.
+When the usage endpoint returns empty limits, wait for the widget prompt and send a normal message. The widget and popup show the latest available 5-hour and weekly readings from Claude’s reply. Manual refresh cannot generate a new chat reading. Unavailable windows are hidden. If Claude omits limit information, the extension cannot estimate it.
+
+## Slim bars preview (3.0.0-alpha.1)
+
+The compact widget shows the percentage used above each bar. Hover a countdown for its exact reset time or hover the widget background for the workspace and last reading. The chevron collapses the bars to a text summary until you expand them or reload the page. On narrow screens the bars stack. Set warning and danger colors under Settings, or choose **Use theme colors** to restore the defaults.
 
 ## Features
 
@@ -156,7 +160,7 @@ Version comes from `src/manifest.json`.
 
 **Widget doesn't appear below the composer** - give it a few seconds after the page loads; it waits for the composer to render. If it still doesn't show up after 30 seconds, open DevTools console and look for errors. File an issue with what you see.
 
-**Percentages show "—"** - that metric isn't returning data for your account (common for Opus on plans without Opus access). Turn off the Opus bar in options, or ignore it.
+**Missing bar** — Check whether your account reports that limit and whether Opus is enabled in Settings.
 
 **Wrong organization** — Choose your workspace in Settings. After switching accounts, use manual refresh to recheck access immediately. Automatic selection does not follow the workspace open in each tab.
 

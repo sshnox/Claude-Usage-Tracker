@@ -152,7 +152,7 @@ test('popup shows real zero, honors thresholds and clears stale data on logout',
   const ctx = vm.createContext({
     document: { querySelector: element, getElementById: element },
     chrome: { runtime: { sendMessage(msg, callback) { callback(responses.shift()); } } },
-    setTimeout: fn => fn()
+    window: { setInterval() {} }, setTimeout: fn => fn()
   });
   vm.runInContext(source('shared'), ctx);
   await vm.runInContext(source('popup'), ctx);
@@ -172,7 +172,7 @@ test('popup shows real zero, honors thresholds and clears stale data on logout',
 
 test('hidden chat tabs stop polling and resume once when visible', async () => {
   const listeners = {};
-  const timers = new Set();
+  const timers = new Map();
   const host = { shadowRoot: { querySelector: () => null } };
   let reads = 0;
   const document = {
@@ -181,7 +181,7 @@ test('hidden chat tabs stop polling and resume once when visible', async () => {
   };
   const ctx = vm.createContext({
     document, MutationObserver: class { observe() {} },
-    setInterval(fn) { timers.add(fn); return fn; },
+    setInterval(fn, ms) { timers.set(fn, ms); return fn; },
     clearInterval(fn) { timers.delete(fn); },
     chrome: {
       storage: { onChanged: { addListener() {} } },
@@ -199,10 +199,15 @@ test('hidden chat tabs stop polling and resume once when visible', async () => {
   listeners.visibilitychange();
   assert.equal(timers.size, 0);
   host.shadowRoot.querySelector = () => ({ setAttribute() {} });
+  host.shadowRoot.querySelectorAll = () => [];
   document.hidden = false;
   listeners.visibilitychange();
-  assert.equal(timers.size, 1);
+  assert.deepEqual([...timers.values()].sort(), [15000, 60000]);
+  for (const [run, ms] of timers) if (ms === 15000) run();
   assert.equal(reads, 1);
+  document.hidden = true;
+  listeners.visibilitychange();
+  assert.equal(timers.size, 0);
 });
 
 const empty = { five_hour: null, seven_day: null, seven_day_opus: null };
@@ -247,4 +252,35 @@ test('split stream forwards only limit metrics and leaves original reply readabl
   assert.equal(window.fetch(), original);
   assert.equal(await (await original).text(), raw);
   assert.deepEqual(await packet, { orgId: 'a', readings: { '5h': { fraction: 0.37, reset: 1900000000 } } });
+});
+
+test('slim bars only show reported limits enabled by the user', () => {
+  const tracker = vm.runInNewContext(source('shared') + '\nTracker');
+  const data = { fiveHour: { available: true }, sevenDayOpus: { available: true } };
+  assert.equal(tracker.showLimit('fiveHour', data, tracker.defaults), true);
+  assert.equal(tracker.showLimit('sevenDay', data, tracker.defaults), false);
+  assert.equal(tracker.showLimit('sevenDayOpus', data, tracker.defaults), true);
+  assert.equal(tracker.showLimit('sevenDayOpus', data, { showOpus: false }), false);
+  assert.equal(tracker.showLimit('sevenDayOpus', { ...data, fromChat: true }, tracker.defaults), false);
+});
+
+test('compact time and color updates do not need a usage request', () => {
+  let now = 1800000000000;
+  class Clock extends Date { static now() { return now; } }
+  const tracker = vm.runInNewContext(source('shared') + '\nTracker', { Date: Clock });
+  const nodes = { '.fill': { style: {} }, '.pct': {}, '.reset': {} };
+  const row = { querySelector: key => nodes[key], setAttribute() {} };
+  const root = { querySelector: () => row, querySelectorAll: () => [nodes['.reset']] };
+  const resetAt = new Date(now + 138 * 60000).toISOString();
+  tracker.updateRow(root, 'fiveHour', { available: true, pct: 76, resetAt },
+    { ...tracker.defaults, warnColor: '#ffbb44' });
+  assert.equal(nodes['.fill'].style.backgroundColor, '#ffbb44');
+  assert.equal(nodes['.reset'].textContent, '2h 18m');
+  assert.match(nodes['.reset'].title, /^Resets /);
+  now += 137 * 60000 + 55000;
+  tracker.tick(root);
+  assert.equal(nodes['.reset'].textContent, '1m');
+  now += 5000;
+  tracker.tick(root);
+  assert.equal(nodes['.reset'].textContent, 'resetting');
 });

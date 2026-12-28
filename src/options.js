@@ -8,6 +8,15 @@ async function loadSettings() {
   $('warnThreshold').value = s.warnThreshold;
   $('dangerThreshold').value = s.dangerThreshold;
   $('showOpus').checked = !!s.showOpus;
+  for (const key of ['warnColor', 'dangerColor']) {
+    if (s[key]) $(key).value = s[key];
+    $(key).addEventListener('change', () => saveColors({ [key]: $(key).value }));
+  }
+  $('resetColors').addEventListener('click', () => {
+    $('warnColor').value = $('warnColor').defaultValue;
+    $('dangerColor').value = $('dangerColor').defaultValue;
+    saveColors({ warnColor: '', dangerColor: '' });
+  });
   const select = $('workspace');
   select.add(new Option('Automatic', ''));
   const result = await sendMessage({ type: 'LIST_ORGS' });
@@ -29,6 +38,11 @@ async function loadSettings() {
     else $('workspaceHint').textContent = 'Could not save. Reopen settings to retry.';
     select.disabled = false;
   });
+}
+
+async function saveColors(patch) {
+  const saved = await sendMessage({ type: 'SET_SETTINGS', patch });
+  if (saved.ok) showSaved();
 }
 
 function showSaved() {
