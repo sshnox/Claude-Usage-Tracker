@@ -158,3 +158,17 @@ html, body {
 }
 .footer-link { color: var(--muted); text-decoration: none; }
 .footer-link:hover { color: var(--text); }
+
+#insights {
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  padding-top: 8px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+#insights strong { margin-right: 8px; color: var(--text); }
+#insights summary, #insights button { cursor: pointer; color: var(--blue); }
+#insights button { padding: 4px 0; background: none; border: none; font: inherit; }
+.readings { max-height: 160px; overflow-y: auto; font-size: 11px; }
+.readings div { padding: 4px 0; border-bottom: 1px solid var(--border); }

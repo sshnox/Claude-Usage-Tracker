@@ -5,6 +5,8 @@ const Tracker = (() => {
     warnThreshold: 70,
     dangerThreshold: 90,
     showOpus: true,
+    historyDays: 0,
+    badgeAlerts: false,
     warnColor: '',
     dangerColor: '',
     position: 'below-composer',

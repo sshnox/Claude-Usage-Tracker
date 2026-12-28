@@ -8,6 +8,44 @@
 // Note the fields are `utilization` (not utilization_pct) and `resets_at`.
 
 importScripts('shared.js');
+importScripts('insights.js');
+
+async function badge(text = '', color = '#9c5900') {
+  if (!chrome.action) return;
+  try {
+    if (text) await chrome.action.setBadgeBackgroundColor({ color });
+    await chrome.action.setBadgeText({ text });
+  } catch (err) {
+    console.warn('Toolbar badge unavailable', err.name);
+  }
+}
+
+async function observe(data, previous) {
+  // Optional features must never prevent a successful usage read.
+  try {
+    const settings = await getSettings();
+    if (settings.badgeAlerts) {
+      const keys = Object.keys(Insights.names).filter(k => Tracker.showLimit(k, data, settings));
+      const peak = Math.max(...keys.map(k => data[k].pct));
+      const reset = previous?.orgId === data.orgId && keys.some(k =>
+        previous[k]?.available && previous[k].pct >= settings.warnThreshold &&
+        Date.parse(previous[k].resetAt) <= data.fetchedAt &&
+        Date.parse(data[k].resetAt) > data.fetchedAt && data[k].pct < previous[k].pct);
+      if (peak >= settings.warnThreshold) {
+        await badge(Math.floor(peak) + '%', peak >= settings.dangerThreshold ? '#ab3131' : '#955000');
+      } else if (reset) await badge('New', '#18714d');
+      else await badge();
+    }
+    if (!settings.historyDays) return;
+    const { history } = await chrome.storage.local.get('history');
+    const points = Insights.retain(history, data.orgId, settings.historyDays, Date.now());
+    await chrome.storage.local.set({ history: {
+      orgId: data.orgId, points: Insights.append(points, Insights.sample(data))
+    } });
+  } catch (err) {
+    console.warn('Optional usage insights unavailable', err.name);
+  }
+}
 
 const ORGS = 'https://claude.ai/api/organizations';
 const ORG_TTL = 5 * 60_000;
@@ -76,7 +114,8 @@ function normalizeBlock(block) {
 }
 
 async function clearOrgCache() {
-  await chrome.storage.local.remove(['orgInfo', 'lastUsage']);
+  await chrome.storage.local.remove(['orgInfo', 'lastUsage', 'history']);
+  await badge();
 }
 
 // /usage uses percentages and ISO dates. Chat events use fractions and epoch seconds.
@@ -110,6 +149,7 @@ async function acceptLimits(msg) {
   if (!fiveHour.available && !sevenDay.available) return {};
   const data = { ...lastUsage, fiveHour, sevenDay, fetchedAt: Date.now() };
   await chrome.storage.local.set({ lastUsage: data });
+  await observe(data, lastUsage);
   return { data };
 }
 
@@ -160,6 +200,11 @@ async function readUsage(force) {
     }
   }
   await chrome.storage.local.set({ orgInfo: org, lastUsage: result });
+  if (!result.fromChat) await observe(result, lastUsage);
+  else if (!result.fiveHour.available && !result.sevenDay.available) {
+    await badge();
+    if (lastUsage && lastUsage.orgId !== org.orgId) await chrome.storage.local.remove('history');
+  }
   return result;
 }
 
@@ -194,6 +239,17 @@ function enqueue(task) {
 }
 
 function handle(msg) {
+  if (msg.type === 'CLEAR_HISTORY') return enqueue(() => chrome.storage.local.remove('history'));
+  if (msg.type === 'GET_HISTORY') return enqueue(async () => {
+    const { history, lastUsage } = await chrome.storage.local.get(['history', 'lastUsage']);
+    if (!lastUsage || msg.orgId !== lastUsage.orgId) return { points: [] };
+    const { historyDays } = await getSettings();
+    const points = Insights.retain(history, msg.orgId, historyDays, Date.now());
+    if (history && history.points.length !== points.length) {
+      await chrome.storage.local.set({ history: { orgId: msg.orgId, points } });
+    }
+    return { points };
+  });
   if (msg.type === 'OPEN_OPTIONS') return chrome.runtime.openOptionsPage();
   if (msg.type === 'CHAT_LIMITS') return enqueue(() => acceptLimits(msg));
   if (msg.type === 'GET_SETTINGS') return getSettings().then(settings => ({ settings }));
@@ -217,6 +273,16 @@ function handle(msg) {
       const current = await getSettings();
       const settings = { ...current, ...msg.patch };
       if (settings.workspaceId !== current.workspaceId) await clearOrgCache();
+      if (!settings.badgeAlerts || settings.warnThreshold !== current.warnThreshold ||
+          settings.dangerThreshold !== current.dangerThreshold) await badge();
+      if (settings.historyDays !== current.historyDays) {
+        const { history } = await chrome.storage.local.get('history');
+        if (!settings.historyDays) await chrome.storage.local.remove('history');
+        else if (history) {
+          history.points = Insights.retain(history, history.orgId, settings.historyDays, Date.now());
+          await chrome.storage.local.set({ history });
+        }
+      }
       await chrome.storage.local.set({ settings });
       return { settings };
     });
