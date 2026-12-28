@@ -4,6 +4,16 @@ All notable changes to this project will be documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project tries to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - Unreleased
+
+- Read available Free usage windows from chat limit events when the usage endpoint returns empty limits.
+
+- Share simultaneous usage requests and pause polling in hidden tabs.
+- Respect rate limits, back off after temporary failures and clear misleading readings on errors.
+- Let users pin a workspace across tabs. Keep existing display preferences and isolate cached usage by workspace.
+- Fix zero-percent bars, zero thresholds and the popup refresh animation.
+- Add dependency-free regression tests for the worker, popup and chat widget.
+
 ## [2.1.0] - 2026-07-13
 
 ### Changed

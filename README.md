@@ -72,7 +72,11 @@ The response comes back looking something like:
 
 The widget draws three bars. That's the whole trick.
 
-The org ID is discovered once via `GET /api/organizations` and cached for 24 hours. If you're on a team account and it picks the wrong org, there's a "Clear cached organization" button in the options.
+The extension checks `GET /api/organizations` every five minutes while in use or on manual refresh. Automatic selection prefers the first chat-capable workspace. Select a specific workspace in Settings to track it across all tabs. If that workspace becomes unavailable, the extension shows an error and waits for you to choose another.
+
+### Free accounts
+
+When the usage endpoint returns empty limits, wait for the widget prompt and send a normal message. The widget and popup show the latest available 5-hour and weekly readings from Claude’s reply. Manual refresh cannot generate a new chat reading. Missing windows stay blank. If Claude omits limit information, the extension cannot estimate it.
 
 ## Features
 
@@ -96,6 +100,7 @@ Click the gear icon in the widget header (or right-click the toolbar icon → Op
 | Warning threshold    | 70%     | 0-100%    | Bars turn amber at or above                          |
 | Danger threshold     | 90%     | 0-100%    | Bars turn red at or above                            |
 | Show Opus bar        | on      | on/off    | Hide if your plan has no Opus allowance              |
+| Workspace | Automatic | Available organizations | Applies to all tabs |
 | Clear cached org     | button  | -         | Forces re-detection on the next fetch                 |
 
 ## Project layout
@@ -105,6 +110,7 @@ claude-usage-tracker/
 ├── src/                    # the extension itself (load this into Chrome)
 │   ├── manifest.json
 │   ├── background.js       # service worker: API calls, org caching
+│   ├── shared.js           # defaults, messages and usage rendering
 │   ├── content.js          # injects the widget into claude.ai
 │   ├── popup.{html,css,js} # toolbar popup
 │   ├── options.{html,css,js}
@@ -123,6 +129,8 @@ claude-usage-tracker/
 ```
 
 ## Development
+
+Run `node --test` with Node.js 20 or newer from the repository root. Tests use simulated Chrome APIs and Claude responses. No dependencies are required.
 
 No build step, no npm, no framework. The whole extension is four JS files, two stylesheets, and two HTML files. Load them straight into Chrome and edit in place.
 
@@ -150,11 +158,13 @@ Version comes from `src/manifest.json`.
 
 **Percentages show "—"** - that metric isn't returning data for your account (common for Opus on plans without Opus access). Turn off the Opus bar in options, or ignore it.
 
-**Wrong organization** (team accounts) - options page → "Clear cached organization". Next fetch will re-pick.
+**Wrong organization** — Choose your workspace in Settings. After switching accounts, use manual refresh to recheck access immediately. Automatic selection does not follow the workspace open in each tab.
 
 **Toolbar popup works but in-page widget is broken** - this was a bug in v1.0-1.1 where the content stylesheet didn't load into the shadow root. Update to v1.2+.
 
 ## Privacy
+
+When the usage endpoint reports empty limits, a page script observes a copy of Claude completion and retry response streams. It scans for message-limit events and checks JSON errors for limits. The extension does not read request bodies or save chat text. Only the workspace ID, usage fractions and reset timestamps cross from the page to the extension for this fallback.
 
 Everything stays local:
 
@@ -163,7 +173,7 @@ Everything stays local:
 - No third-party servers.
 - No session cookies are read by extension code - the browser carries your existing cookie on requests the same way it does for any normal page load.
 
-The only data stored is your settings and the cached org ID/name, in `chrome.storage.local` on your machine.
+Chrome local storage holds settings, workspace details, the latest usage snapshot and retry timing. Automatic reads reuse a snapshot for up to 30 seconds or your refresh interval, whichever is shorter. Clearing the organization cache removes the snapshot and workspace details while preserving your settings.
 
 Permissions the extension requests:
 

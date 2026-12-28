@@ -35,7 +35,7 @@ Then:
 
 ## Testing
 
-There's no test framework (see above re: zero dependencies). Manual testing is fine for now, but please be honest in the PR about what you tested:
+Run `node --test` (Node.js 20+) from the repo root. Include both automated results and browser checks in the PR.
 
 - Which browser(s)?
 - Pro/Max/Team account?
