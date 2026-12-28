@@ -15,4 +15,4 @@ For an existing unpacked install, replace the extension files in the same folder
 
 The optional SHA-256 file verifies the extension ZIP. The source archives contain the whole repository.
 
-[Privacy notice](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/blob/v3.0.0/PRIVACY.md) · [Report an issue](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/issues)
+[Privacy notice](https://github.com/sshnox/Claude-Usage-Tracker/blob/v3.0.0/PRIVACY.md) · [Report an issue](https://github.com/sshnox/Claude-Usage-Tracker/issues)

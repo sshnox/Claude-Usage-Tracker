@@ -2,7 +2,7 @@
 
 See how much Claude usage you have left without leaving your chat. The extension shows **percentage used** and reset countdowns below the composer. It uses the Claude session already open in Chrome.
 
-[**Download v3.0.0**](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/releases/download/v3.0.0/claude-usage-tracker-v3.0.0.zip) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/issues)
+[**Download v3.0.0**](https://github.com/sshnox/Claude-Usage-Tracker/releases/download/v3.0.0/claude-usage-tracker-v3.0.0.zip) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/sshnox/Claude-Usage-Tracker/issues)
 
 ![Dark theme with three sample usage windows](docs/screenshots/preview-paid.png)
 
@@ -49,8 +49,8 @@ Open the toolbar popup to compare weekly usage with time elapsed in a seven-day 
 The Manifest V3 extension runs directly from `src/` with no runtime dependencies. To run regression tests and produce a versioned archive, use Node.js 24, Python 3 and Bash.
 
 ```bash
-git clone https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0.git
-cd Claude-Usage-Tracker-v2.1.0
+git clone https://github.com/sshnox/Claude-Usage-Tracker.git
+cd Claude-Usage-Tracker
 node --test
 bash scripts/build.sh
 (cd dist && sha256sum -c claude-usage-tracker-v3.0.0.zip.sha256)

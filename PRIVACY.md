@@ -10,4 +10,4 @@ History is off by default. If enabled, it records percentages, observation and r
 
 Toolbar alerts are optional. The tracker has no analytics service and does not sell usage data or send it to advertising services. Claude processes requests under its own policies.
 
-For questions, use the [project issue tracker](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/issues). Keep session cookies, chat content and personal details out of public reports.
+For questions, use the [project issue tracker](https://github.com/sshnox/Claude-Usage-Tracker/issues). Keep session cookies, chat content and personal details out of public reports.
