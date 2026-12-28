@@ -32,4 +32,4 @@ Single purpose — display usage limits and reset timing for the signed-in Claud
 1. Confirm Free and paid sessions, workspace changes, expired sessions, history deletion, threshold alerts and upgrades in a real Chrome profile.
 2. Review the packaged ZIP and checksum. Use the 128 px icon from the extension. Review the sample-data previews and capture the actual installed widget and popup at 1280 × 800 without personal data.
 3. Publish the privacy notice at a stable public URL and verify support links after merge. Complete dashboard disclosures and confirm developer contact details.
-4. For a stable release, update both manifest version fields and changelog, rebuild, repeat tests and review the final ZIP before submission. No workflow publishes to the store.
+4. For a stable release, update both manifest version fields and changelog, rebuild, repeat tests and review the final ZIP before submission. The GitHub release is independent of store submission.

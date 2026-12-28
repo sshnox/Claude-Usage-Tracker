@@ -2,7 +2,7 @@
 
 See how much Claude usage you have left without leaving your chat. The extension shows **percentage used** and reset countdowns below the composer. It uses the Claude session already open in Chrome.
 
-**3.0.0-beta.1** is a preview. [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/issues)
+[**Download v3.0.0**](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/releases/download/v3.0.0/claude-usage-tracker-v3.0.0.zip) · [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/issues)
 
 ![Dark theme with three sample usage windows](docs/screenshots/preview-paid.png)
 
@@ -29,7 +29,7 @@ The bars turn amber at 70% and red at 90% by default. Adjust colors, thresholds,
 
 Automatic workspace selection prefers the first chat-capable organization. Choose a workspace in Settings to pin it across tabs. After changing accounts, refresh manually. Free accounts may only supply readings with chat replies. Refreshing alone cannot produce a new chat reading.
 
-## Usage insights (3.0.0-beta.1)
+## Usage insights
 
 Open the toolbar popup to compare weekly usage with time elapsed in a seven-day window. The comparison assumes a seven-day period ending at the reported reset.
 
@@ -53,12 +53,12 @@ git clone https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0.git
 cd Claude-Usage-Tracker-v2.1.0
 node --test
 bash scripts/build.sh
-(cd dist && sha256sum -c claude-usage-tracker-v3.0.0-beta.1.zip.sha256)
+(cd dist && sha256sum -c claude-usage-tracker-v3.0.0.zip.sha256)
 ```
 
 The ZIP has `manifest.json` at its root. Build output goes to `dist/`. With Google Chrome installed, run `bash scripts/previews.sh` to render light, dark and narrow examples with synthetic readings. Set `CHROME_BIN` to choose a different Chrome executable. The preview harness uses the widget code with a simulated composer. It does not sign in or make requests to Claude.
 
-See [contributing](CONTRIBUTING.md) and the [submission checklist](docs/STORE.md). The tracker relies on internal Claude endpoints that can change. It is independent of Anthropic and does not increase usage limits.
+See [contributing](CONTRIBUTING.md). The tracker relies on internal Claude endpoints that can change. It is independent of Anthropic and does not increase usage limits.
 
 ## License
 
