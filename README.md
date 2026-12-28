@@ -4,6 +4,10 @@ See how much Claude usage you have left without leaving your chat. The extension
 
 **3.0.0-beta.1** is a preview. [Changes](CHANGELOG.md) · [Privacy](PRIVACY.md) · [Report an issue](https://github.com/sshnox/Claude-Usage-Tracker-v2.1.0/issues)
 
+![Dark theme with three sample usage windows](docs/screenshots/preview-paid.png)
+
+[Light theme with two sample windows](docs/screenshots/preview-free.png) · Both previews use synthetic readings.
+
 ## Get started
 
 1. Extract the extension ZIP. If you downloaded a GitHub source archive, open the extracted project and locate `src`.
