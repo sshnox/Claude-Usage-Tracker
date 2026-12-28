@@ -15,7 +15,7 @@ function renderUsage(data) {
   updateRow(document, 'sevenDayOpus', data.sevenDayOpus, settings);
 
   const opusRow = document.querySelector('.row[data-key="sevenDayOpus"]');
-  if (opusRow) opusRow.style.display = settings.showOpus ? '' : 'none';
+  if (opusRow) opusRow.style.display = settings.showOpus && !data.fromChat ? '' : 'none';
 
   const orgEl = document.getElementById('org');
   if (data.orgName && data.orgName.trim()) {
@@ -28,7 +28,7 @@ function renderUsage(data) {
   const t = new Date(data.fetchedAt);
   const hh = String(t.getHours()).padStart(2, '0');
   const mm = String(t.getMinutes()).padStart(2, '0');
-  setStatus(`Updated ${hh}:${mm}`, 'info');
+  setStatus(Tracker.usageStatus(data, `${hh}:${mm}`), 'info');
 }
 
 async function refresh(force = false) {

@@ -204,3 +204,47 @@ test('hidden chat tabs stop polling and resume once when visible', async () => {
   assert.equal(timers.size, 1);
   assert.equal(reads, 1);
 });
+
+const empty = { five_hour: null, seven_day: null, seven_day_opus: null };
+test('empty Free response waits for a matching workspace and retains chat readings on refresh', async () => {
+  const { send, state } = worker([orgs, empty, orgs, empty]);
+  assert.equal((await send()).data.fromChat, true);
+  const readings = { '5h': { fraction: 0.74 }, '7d': { fraction: 1.01 } };
+  await send('CHAT_LIMITS', { orgId: 'b', readings });
+  assert.equal(state.lastUsage.fiveHour.available, false);
+  await send('CHAT_LIMITS', { orgId: 'a', readings });
+  const { data } = await send('GET_USAGE', { forceRefresh: true });
+  assert.equal(data.fiveHour.pct, 74);
+  assert.equal(data.sevenDay.pct, 100);
+  state.lastUsage.fiveHour.resetAt = new Date(1).toISOString();
+  assert.equal((await send()).data.fiveHour.available, false);
+});
+
+test('chat events cannot replace regular plan readings', async () => {
+  const { send, state } = worker([orgs, usage]);
+  await send();
+  await send('CHAT_LIMITS', { orgId: 'a', readings: { '5h': { fraction: 1 } } });
+  assert.equal(state.lastUsage.fiveHour.pct, 0);
+});
+
+test('split stream forwards only limit metrics and leaves original reply readable', async () => {
+  const document = new EventTarget();
+  const raw = 'event: content_block_delta\ndata: {"text":"private"}\n\nevent: message_limit\r\ndata: ' +
+    JSON.stringify({ message_limit: { windows: { '5h': { utilization: 0.37, resets_at: 1900000000 } } } }) + '\n\n';
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      for (const char of raw) controller.enqueue(new TextEncoder().encode(char));
+      controller.close();
+    }
+  }), { headers: { 'content-type': 'text/event-stream' } });
+  const origin = 'https://claude.ai';
+  Object.defineProperty(response, 'url', { value: origin + '/api/organizations/a/chat_conversations/id/completion' });
+  const original = Promise.resolve(response);
+  const window = { fetch: () => original };
+  vm.runInNewContext(source('limits'), { window, document, location: { origin }, URL, CustomEvent, TextDecoderStream });
+  document.dispatchEvent(new CustomEvent('cut-watch-limits', { detail: true }));
+  const packet = new Promise(resolve => document.addEventListener('cut-limits', e => resolve(JSON.parse(e.detail))));
+  assert.equal(window.fetch(), original);
+  assert.equal(await (await original).text(), raw);
+  assert.deepEqual(await packet, { orgId: 'a', readings: { '5h': { fraction: 0.37, reset: 1900000000 } } });
+});

@@ -74,6 +74,10 @@ The widget draws three bars. That's the whole trick.
 
 The extension checks `GET /api/organizations` every five minutes while in use or on manual refresh. Automatic selection prefers the first chat-capable workspace. Select a specific workspace in Settings to track it across all tabs. If that workspace becomes unavailable, the extension shows an error and waits for you to choose another.
 
+### Free accounts
+
+When the usage endpoint returns empty limits, wait for the widget prompt and send a normal message. The widget and popup show the latest available 5-hour and weekly readings from Claude’s reply. Manual refresh cannot generate a new chat reading. Missing windows stay blank. If Claude omits limit information, the extension cannot estimate it.
+
 ## Features
 
 - Zero configuration. Sign in, extension works.
@@ -159,6 +163,8 @@ Version comes from `src/manifest.json`.
 **Toolbar popup works but in-page widget is broken** - this was a bug in v1.0-1.1 where the content stylesheet didn't load into the shadow root. Update to v1.2+.
 
 ## Privacy
+
+When the usage endpoint reports empty limits, a page script observes a copy of Claude completion and retry response streams. It scans for message-limit events and checks JSON errors for limits. The extension does not read request bodies or save chat text. Only the workspace ID, usage fractions and reset timestamps cross from the page to the extension for this fallback.
 
 Everything stays local:
 

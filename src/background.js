@@ -79,13 +79,47 @@ async function clearOrgCache() {
   await chrome.storage.local.remove(['orgInfo', 'lastUsage']);
 }
 
+// /usage uses percentages and ISO dates. Chat events use fractions and epoch seconds.
+function chatBlock(item) {
+  if (!Number.isFinite(item?.fraction) || item.fraction < 0) return normalizeBlock(null);
+  const ms = item.reset * 1000;
+  const valid = Number.isFinite(item.reset) && ms > 0 && ms < 8640000000000000;
+  if (valid && ms <= Date.now()) return normalizeBlock(null);
+  return normalizeBlock({
+    utilization: Math.min(100, item.fraction * 100),
+    resets_at: valid ? new Date(ms).toISOString() : null
+  });
+}
+
+function freshChat(data) {
+  if (!data?.fromChat) return data;
+  const result = { ...data };
+  for (const key of ['fiveHour', 'sevenDay']) {
+    const block = data[key];
+    const expiry = Date.parse(block.resetAt) || data.fetchedAt + 30 * 60_000;
+    if (expiry <= Date.now()) result[key] = normalizeBlock(null);
+  }
+  return result;
+}
+
+async function acceptLimits(msg) {
+  const { lastUsage } = await chrome.storage.local.get('lastUsage');
+  if (!lastUsage?.fromChat || lastUsage.orgId !== msg.orgId) return {};
+  const fiveHour = chatBlock(msg.readings?.['5h']);
+  const sevenDay = chatBlock(msg.readings?.['7d']);
+  if (!fiveHour.available && !sevenDay.available) return {};
+  const data = { ...lastUsage, fiveHour, sevenDay, fetchedAt: Date.now() };
+  await chrome.storage.local.set({ lastUsage: data });
+  return { data };
+}
+
 async function readUsage(force) {
   const { workspaceId: pin, refreshSeconds } = await getSettings();
   const { orgInfo, lastUsage } = await chrome.storage.local.get(['orgInfo', 'lastUsage']);
   const valid = orgInfo && orgInfo.pin === pin && Date.now() - orgInfo.timestamp < ORG_TTL;
   const ttl = Math.min(30, refreshSeconds) * 1000;
   if (!force && valid && lastUsage?.orgId === orgInfo.orgId &&
-      Date.now() - lastUsage.fetchedAt < ttl) return lastUsage;
+      Date.now() - (lastUsage.checkedAt ?? lastUsage.fetchedAt) < ttl) return freshChat(lastUsage);
 
   let org = valid && !force ? orgInfo : await discover(pin);
   const request = () => fetchJson(ORGS + '/' + org.orgId + '/usage');
@@ -110,7 +144,20 @@ async function readUsage(force) {
     fetchedAt: Date.now()
   };
   if (![result.fiveHour, result.sevenDay, result.sevenDayOpus].some(b => b.available)) {
-    throw failure('INVALID_DATA');
+    const keys = ['five_hour', 'seven_day', 'seven_day_opus'];
+    if (!data || !keys.some(key => key in Object(data)) ||
+        !keys.every(key => data[key] == null || (typeof data[key] === 'object' &&
+          data[key].utilization == null && data[key].utilization_pct == null))) {
+      throw failure('INVALID_DATA');
+    }
+    result.fromChat = true;
+    result.checkedAt = Date.now();
+    if (lastUsage?.fromChat && lastUsage.orgId === org.orgId) {
+      const prior = freshChat(lastUsage);
+      result.fiveHour = prior.fiveHour;
+      result.sevenDay = prior.sevenDay;
+      result.fetchedAt = prior.fetchedAt;
+    }
   }
   await chrome.storage.local.set({ orgInfo: org, lastUsage: result });
   return result;
@@ -119,7 +166,7 @@ async function readUsage(force) {
 // Persist cooldowns across MV3 service worker restarts. Never sleep inside a request.
 async function guarded(task) {
   const { cooldown } = await chrome.storage.local.get('cooldown');
-  if (cooldown?.until > Date.now()) throw failure(cooldown.code);
+  if (cooldown?.until > Date.now() && (cooldown.code !== 'INVALID_DATA' || cooldown.format === 2)) throw failure(cooldown.code);
   try {
     const result = await task();
     if (cooldown) await chrome.storage.local.remove('cooldown');
@@ -130,7 +177,7 @@ async function guarded(task) {
     } else if (['HTTP_429', 'NETWORK', 'INVALID_DATA'].includes(err.code) || /^HTTP_5/.test(err.code)) {
       const delay = Math.min(300000, (cooldown?.delay || 5000) * 2);
       const until = Date.now() + Math.max(delay, err.retryAfter || 0);
-      await chrome.storage.local.set({ cooldown: { code: err.code, delay, until } });
+      await chrome.storage.local.set({ cooldown: { code: err.code, delay, until, format: 2 } });
     }
     throw err;
   }
@@ -147,6 +194,7 @@ function enqueue(task) {
 }
 
 function handle(msg) {
+  if (msg.type === 'CHAT_LIMITS') return enqueue(() => acceptLimits(msg));
   if (msg.type === 'GET_SETTINGS') return getSettings().then(settings => ({ settings }));
   if (msg.type === 'GET_USAGE') {
     if (!pending) {

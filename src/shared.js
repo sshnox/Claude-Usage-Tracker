@@ -89,5 +89,13 @@ const Tracker = (() => {
     }
   }
 
-  return { defaults, updateRow, sendMessage, errorMessage };
+  function usageStatus(data, time) {
+    if (!data.fromChat) return 'Updated ' + time;
+    if (!data.fiveHour.available && !data.sevenDay.available) {
+      return 'Send a message in Claude to check usage after the reply.';
+    }
+    return 'Last chat reading ' + time;
+  }
+
+  return { usageStatus, defaults, updateRow, sendMessage, errorMessage };
 })();

@@ -318,13 +318,26 @@
     el.setAttribute('data-kind', kind);
   }
 
+  document.addEventListener('cut-limits', async event => {
+    if (typeof event.detail !== 'string' || event.detail.length > 1024) return;
+    let packet;
+    try { packet = JSON.parse(event.detail); } catch { return; }
+    if (typeof packet?.orgId !== 'string') return;
+    const reply = await sendMessage({
+      type: 'CHAT_LIMITS', orgId: packet.orgId, readings: packet.readings
+    });
+    const shadow = $shadow();
+    if (reply.ok && reply.data && shadow) renderUsage(shadow, reply.data);
+  });
+
   function renderUsage(shadow, data) {
+    document.dispatchEvent(new CustomEvent('cut-watch-limits', { detail: !!data.fromChat }));
     updateRow(shadow, 'fiveHour', data.fiveHour, settings);
     updateRow(shadow, 'sevenDay', data.sevenDay, settings);
     updateRow(shadow, 'sevenDayOpus', data.sevenDayOpus, settings);
 
     const opusRow = shadow.querySelector('.row[data-key="sevenDayOpus"]');
-    if (opusRow) opusRow.style.display = settings.showOpus ? '' : 'none';
+    if (opusRow) opusRow.style.display = settings.showOpus && !data.fromChat ? '' : 'none';
 
     const orgEl = shadow.querySelector('.org');
     if (data.orgName && data.orgName.trim()) {
@@ -339,7 +352,7 @@
     const t = new Date(data.fetchedAt);
     const hh = String(t.getHours()).padStart(2, '0');
     const mm = String(t.getMinutes()).padStart(2, '0');
-    setStatus(shadow, `Updated ${hh}:${mm}`, 'info');
+    setStatus(shadow, Tracker.usageStatus(data, `${hh}:${mm}`), 'info');
   }
 
   async function refreshNow(force = false) {
