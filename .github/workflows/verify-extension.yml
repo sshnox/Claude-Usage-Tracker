@@ -1,0 +1,35 @@
+name: Verify and package extension
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test
+      - run: bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-package
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+      - run: bash scripts/previews.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interface-previews
+          path: dist/previews/*.png
+          if-no-files-found: error
